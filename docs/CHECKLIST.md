@@ -26,7 +26,7 @@ Items marked **blocker** must be done before any release to real users.
 
 ## Sessions and API
 
-- [ ] **SRV-13** The session state machine has a test for every allowed and every refused transition.
+- [x] **SRV-13** The session state machine has a test for every allowed and every refused transition.
 - [ ] **SRV-14** Sessions expire (about 10 minutes) and an expired session cannot be used.
 - [ ] **SRV-15** Each step runs once. A repeated `complete` returns the same result and never signs twice.
 - [ ] **SRV-16** Error codes match `PROTOCOL.md`, with a test that fails if they drift.
