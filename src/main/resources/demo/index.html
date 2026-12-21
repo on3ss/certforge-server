@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CertForge demo</title>
+<input type="file" id="file" accept="application/pdf">
+<button id="sign">Sign</button>
+<pre id="log"></pre>
+<a id="download" hidden>Download signed PDF</a>
+<script>
+    const $ = (id) => document.getElementById(id);
+    const log = (text) => $("log").textContent += text + "\n";
+    const pending = new Map();
+
+    window.addEventListener("message", (e) => {
+        if (e.source !== window || e.data?.type !== "certforge-response") return;
+        pending.get(e.data.id)?.(e.data.response);
+        pending.delete(e.data.id);
+    });
+
+    function agent(request) {
+        const id = crypto.randomUUID();
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error("No answer from the extension")), 330000);
+            pending.set(id, (r) => {
+                clearTimeout(timer);
+                r?.ok ? resolve(r) : reject(new Error(r?.error ?? "NO_RESPONSE"));
+            });
+            window.postMessage({type: "certforge-request", id, request: {id, ...request}}, location.origin);
+        });
+    }
+
+    async function server(path, options) {
+        const response = await fetch("/api/v1/sessions" + path, options);
+        if (!response.ok) throw new Error((await response.json()).error);
+        return response;
+    }
+
+    $("sign").onclick = async () => {
+        $("log").textContent = "";
+        $("download").hidden = true;
+        $("sign").disabled = true;
+        try {
+            const file = $("file").files[0];
+            if (!file) throw new Error("Choose a PDF first");
+
+            const form = new FormData();
+            form.append("file", file);
+            form.append("documentName", file.name);
+            const session = await (await server("", {method: "POST", body: form})).json();
+            const auth = {Authorization: "Bearer " + session.browserToken};
+            const post = (step, body) => server(`/${session.sessionId}/${step}`, {
+                method: "POST",
+                headers: {...auth, "Content-Type": "application/json"},
+                body: JSON.stringify(body)
+            }).then((r) => r.json());
+            log("Session created. Choose a certificate.");
+
+            const {certificate} = await agent({command: "getSigningCertificate"});
+            const {hashFunction, hash, documentName} = await post("prepare", {certificate});
+            log("Confirm in the agent and enter your PIN.");
+
+            const {signature} = await agent({command: "sign", certificate, hashFunction, hash, documentName});
+            await post("complete", {signature});
+
+            const pdf = await (await server(`/${session.sessionId}/document`, {headers: auth})).blob();
+            $("download").href = URL.createObjectURL(pdf);
+            $("download").download = "signed-" + file.name;
+            $("download").hidden = false;
+            log("Signed.");
+        } catch (e) {
+            log("Failed: " + e.message);
+        } finally {
+            $("sign").disabled = false;
+        }
+    };
+</script>
