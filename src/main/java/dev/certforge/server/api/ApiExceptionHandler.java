@@ -1,0 +1,42 @@
+package dev.certforge.server.api;
+
+import org.springframework.http.*;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import dev.certforge.server.signing.ErrorCode;
+import dev.certforge.server.signing.SigningException;
+
+@RestControllerAdvice
+class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    record ApiError(ErrorCode error, String message) {
+    }
+
+    @ExceptionHandler(SigningException.class)
+    ResponseEntity<ApiError> signing(SigningException e) {
+        HttpStatus status = switch (e.code()) {
+            case BAD_REQUEST -> HttpStatus.BAD_REQUEST;
+            case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
+            case ORIGIN_NOT_ALLOWED -> HttpStatus.FORBIDDEN;
+            case SESSION_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case INVALID_STATE -> HttpStatus.CONFLICT;
+            case SESSION_EXPIRED -> HttpStatus.GONE;
+            case CERTIFICATE_REJECTED, UNSUPPORTED_KEY, SIGNATURE_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
+        };
+        return ResponseEntity.status(status).body(new ApiError(e.code(), status.getReasonPhrase()));
+    }
+
+    /**
+     * Gives Spring's own request errors the same shape.
+     */
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body,
+                                                             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return ResponseEntity.status(status).headers(headers)
+                .body(new ApiError(ErrorCode.BAD_REQUEST, "Invalid request"));
+    }
+}
