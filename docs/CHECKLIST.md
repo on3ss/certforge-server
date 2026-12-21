@@ -8,11 +8,11 @@ Items marked **blocker** must be done before any release to real users.
 
 ## Foundation
 
-- [ ] **SRV-1** `./mvnw verify` passes locally and in CI on every push.
-- [ ] **SRV-2** Only the health endpoint is exposed by Actuator, and error responses never include messages or stack traces.
-- [ ] **SRV-3** (blocker) No keys, certificates with private keys, or credentials in git. `.gitignore` blocks `*.p12`, `*.pfx`, `*.jks`, `*.pem`, `*.key`, `.env` and local property files.
+- [x] **SRV-1** `./mvnw verify` passes locally and in CI on every push.
+- [x] **SRV-2** Only the health endpoint is exposed by Actuator, and error responses never include messages or stack traces.
+- [x] **SRV-3** (blocker) No keys, certificates with private keys, or credentials in git. `.gitignore` blocks `*.p12`, `*.pfx`, `*.jks`, `*.pem`, `*.key`, `.env` and local property files.
 - [ ] **SRV-4** Dependency vulnerability scanning in CI, with pinned versions and an SBOM.
-- [ ] **SRV-5** The DSS version equals the agent's.
+- [x] **SRV-5** The DSS version equals the agent's.
 
 ## Crypto core
 
