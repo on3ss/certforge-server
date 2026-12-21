@@ -137,4 +137,17 @@ class SessionTest {
         assertCode(ErrorCode.SESSION_EXPIRED, () -> session.complete(signature));
         assertCode(ErrorCode.SESSION_EXPIRED, () -> session.prepare(certificate, List.of()));
     }
+
+    @Test
+    void prepareCanBeRepeatedBeforeSigning() {
+        session.prepare(certificate, List.of());
+        assertDoesNotThrow(() -> session.prepare(certificate, List.of()));
+    }
+
+    @Test
+    void downloadBeforeSigningIsRejected() {
+        assertCode(ErrorCode.INVALID_STATE, session::signedDocument);
+        session.prepare(certificate, List.of());
+        assertCode(ErrorCode.INVALID_STATE, session::signedDocument);
+    }
 }
