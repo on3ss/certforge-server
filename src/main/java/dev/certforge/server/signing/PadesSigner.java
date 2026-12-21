@@ -31,7 +31,7 @@ public class PadesSigner {
     public Prepared prepare(byte[] pdf, CertificateToken certificate,
                             List<CertificateToken> chain, Date signingDate) {
         if (!"RSA".equals(certificate.getPublicKey().getAlgorithm())) {
-            throw new IllegalArgumentException("UNSUPPORTED_KEY");
+            throw new SigningException(ErrorCode.UNSUPPORTED_KEY);
         }
         Date date = new Date(signingDate.getTime());
         var parameters = parameters(certificate, chain, date);
@@ -47,7 +47,7 @@ public class PadesSigner {
         var value = new SignatureValue(SignatureAlgorithm.RSA_SHA256, signature);
 
         if (!service.isValidSignatureValue(dtbs, value, prepared.certificate())) {
-            throw new IllegalArgumentException("SIGNATURE_INVALID");
+            throw new SigningException(ErrorCode.SIGNATURE_INVALID);
         }
 
         DSSDocument signed = service.signDocument(document, parameters, value);

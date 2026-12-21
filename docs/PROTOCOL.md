@@ -152,6 +152,7 @@ GET /api/v1/sessions/{id}/document
 | `UNAUTHORIZED` | 401 | Missing or invalid API key or browser token |
 | `ORIGIN_NOT_ALLOWED` | 403 | The calling site is not allowed for this client |
 | `RATE_LIMITED` | 429 | Too many requests |
+  `BAD_REQUEST` | 400 | The server could not parse your request due to a client-side error |
 
 ## 6. Timing
 

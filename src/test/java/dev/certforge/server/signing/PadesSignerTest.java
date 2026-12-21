@@ -105,7 +105,8 @@ class PadesSignerTest {
         digest[0] ^= 1;
         byte[] signature = agentSign(digest, keys.getPrivate());
 
-        assertThrows(IllegalArgumentException.class, () -> signer.complete(pdf, prepared, signature));
+        var error = assertThrows(SigningException.class, () -> signer.complete(pdf, prepared, signature));
+        assertEquals(ErrorCode.SIGNATURE_INVALID, error.code());
     }
 
     @Test
@@ -113,6 +114,7 @@ class PadesSignerTest {
         var prepared = prepare();
         byte[] signature = agentSign(prepared.digest(), newKeys().getPrivate());
 
-        assertThrows(IllegalArgumentException.class, () -> signer.complete(pdf, prepared, signature));
+        var error = assertThrows(SigningException.class, () -> signer.complete(pdf, prepared, signature));
+        assertEquals(ErrorCode.SIGNATURE_INVALID, error.code());
     }
 }
