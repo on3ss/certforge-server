@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 
+import dev.certforge.server.signing.PdfInspector;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -34,10 +35,12 @@ class SessionController {
 
     private final SessionStore store;
     private final ClientRegistry clients;
+    private final PdfInspector inspector;
 
-    SessionController(SessionStore store, ClientRegistry clients) {
+    SessionController(SessionStore store, ClientRegistry clients, PdfInspector inspector) {
         this.store = store;
         this.clients = clients;
+        this.inspector = inspector;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -45,7 +48,7 @@ class SessionController {
     SessionStore.Created create(@RequestHeader(name = "Authorization", required = false) String authorization,
                                 @RequestParam MultipartFile file, @RequestParam String documentName) throws IOException {
         var client = clients.authenticate(authorization);
-        return store.create(client.id(), client.allowedOrigins(), documentName, readPdf(file));
+        return store.create(client.id(), client.allowedOrigins(), documentName, inspector.read(file));
     }
 
     @PostMapping("/{id}/prepare")
@@ -81,14 +84,6 @@ class SessionController {
             return store.getForClient(id, client.id()).signedDocument();
         }
         return store.get(id, credential, origin, false).signedDocument();
-    }
-
-    static byte[] readPdf(MultipartFile file) throws IOException {
-        byte[] pdf = file.getBytes();
-        if (pdf.length < 5 || !Arrays.equals(pdf, 0, 5, "%PDF-".getBytes(), 0, 5)) {
-            throw new SigningException(ErrorCode.BAD_REQUEST);
-        }
-        return pdf;
     }
 
     private static String bearer(String authorization) {
