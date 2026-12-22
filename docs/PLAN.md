@@ -140,3 +140,18 @@ The test simulates the agent: it signs the digest with a Java `Signature` using 
 - Tick a checklist item in the same commit that completes it, and name its ID in the commit message.
 - Every change to signing needs a test that validates the resulting PDF.
 - Do not change an error code without updating `PROTOCOL.md` and the agent.
+
+## Time
+
+- The server's own clock (`Clock.systemUTC()`) is the only time source. The browser, the extension and the
+  agent never supply a time.
+- The signing time written into the PDF is fixed when `prepare` runs, and reused by `complete`. This is what
+  makes the digest stable between the two steps.
+- Certificate validity (and, once enabled, revocation) is checked once, at `prepare`, against that same clock,
+  with no tolerance. A certificate that expires in the up-to-ten minutes before `complete` still signs
+  correctly, because the signing time is the earlier one.
+- Sessions live 10 minutes and are kept an hour more so late callers get `SESSION_EXPIRED`.
+- Deployments must run NTP. A drifting server clock would mis-date signatures and misjudge certificate
+  validity. Add an alert on clock skew with SRV-38.
+- Signatures here are PAdES-B-B and carry an untrusted claimed signing time. Trusted time needs a timestamp
+  authority (SRV-33).

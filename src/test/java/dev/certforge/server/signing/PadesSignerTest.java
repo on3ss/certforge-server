@@ -127,4 +127,22 @@ class PadesSignerTest {
         tampered[20] ^= 1;                      // inside the signed byte range
         assertThrows(IllegalStateException.class, () -> signer.verifyFinished(tampered));
     }
+
+    @Test
+    void ecKeysAreRejectedWithAClearCode() throws Exception {
+        var generator = java.security.KeyPairGenerator.getInstance("EC");
+        generator.initialize(256);
+        var ecKeys = generator.generateKeyPair();
+        var name = new X500Name("CN=EC Signer");
+        var now = Instant.now();
+        var holder = new JcaX509v3CertificateBuilder(name, BigInteger.TWO,
+                Date.from(now.minus(Duration.ofDays(1))), Date.from(now.plus(Duration.ofDays(30))),
+                name, ecKeys.getPublic())
+                .build(new JcaContentSignerBuilder("SHA256withECDSA").build(ecKeys.getPrivate()));
+        var ecCertificate = new CertificateToken(new JcaX509CertificateConverter().getCertificate(holder));
+
+        var error = assertThrows(SigningException.class,
+                () -> signer.prepare(pdf, ecCertificate, List.of(), new Date()));
+        assertEquals(ErrorCode.UNSUPPORTED_KEY, error.code());
+    }
 }

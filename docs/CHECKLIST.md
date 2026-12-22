@@ -26,7 +26,7 @@ Items marked **blocker** must be done before any release to real users.
   `signDocument` is called.
 - [ ] **SRV-9** A tampered digest or a signature from another key is rejected, with tests.
 - [x] **SRV-10** RSA is tested end to end with the real agent and a SoftHSM2 token.
-- [ ] **SRV-11** ECDSA is either proven with a real token (raw versus DER format) or rejected with a clear error.
+- [x] **SRV-11** ECDSA is either proven with a real token (raw versus DER format) or rejected with a clear error.
 - [ ] **SRV-12** Edge-case PDFs are handled: already signed, encrypted, malformed, very large, many pages.
 
 ## Sessions and API
@@ -53,7 +53,7 @@ Items marked **blocker** must be done before any release to real users.
 - [x] **SRV-25** Revocation (OCSP or CRL) is checked at prepare time, with a defined behaviour when the responder is
   unreachable (untested against a live responder.).
 - [x] **SRV-26** The finished PDF is validated before it is delivered.
-- [ ] **SRV-27** Time handling is defined: the server's clock source, and tolerance for clock drift.
+- [x] **SRV-27** Time handling is defined: the server's clock source, and tolerance for clock drift.
 
 ## Persistence and audit
 
