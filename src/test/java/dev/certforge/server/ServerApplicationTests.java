@@ -30,10 +30,14 @@ class ServerApplicationTests {
 
     @Test
     void errorsDoNotLeakDetails() throws Exception {
-        var response = get("/test/fail?message=true&trace=true");
-        assertEquals(500, response.statusCode());
-        assertFalse(response.body().contains("secret-detail"));
-        assertFalse(response.body().contains("IllegalStateException"));
+        try (var logs = new LogCapture()) {
+            var response = get("/test/fail?message=true&trace=true");
+            assertEquals(500, response.statusCode());
+            assertTrue(response.body().contains("INTERNAL_ERROR"), response.body());
+            assertFalse(response.body().contains("secret-detail"));
+            assertFalse(response.body().contains("IllegalStateException"));
+            assertFalse(logs.text().contains("secret-detail"), "The log contains the exception message");
+        }
     }
 
     @LocalServerPort

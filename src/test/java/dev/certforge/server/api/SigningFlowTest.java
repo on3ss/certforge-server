@@ -1,6 +1,7 @@
 package dev.certforge.server.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
@@ -11,13 +12,19 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+
+import dev.certforge.server.LogCapture;
 import dev.certforge.server.TestSigner;
 import dev.certforge.server.auth.ApiKeys;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,6 +34,7 @@ class SigningFlowTest {
 
     static final String KEY = "test.secret-value";
     static final String ORIGIN = "http://localhost:8080";
+    static final String DOCUMENT_NAME = "confidential-contract.pdf";
     static final TestSigner SIGNER;
     static final java.nio.file.Path ANCHOR;
 
@@ -54,6 +62,17 @@ class SigningFlowTest {
 
     final HttpClient client = HttpClient.newHttpClient();
     final JsonMapper json = JsonMapper.builder().build();
+    LogCapture logs;
+
+    @BeforeEach
+    void captureLogs() {
+        logs = new LogCapture();
+    }
+
+    @AfterEach
+    void releaseLogs() {
+        logs.close();
+    }
 
     @Test
     void createPrepareCompleteDownload() throws Exception {
@@ -89,8 +108,9 @@ class SigningFlowTest {
         assertEquals(200, prepared.statusCode(), prepared.body());
         byte[] hash = Base64.getDecoder().decode(json.readTree(prepared.body()).get("hash").asString());
 
+        byte[] signature = signer.sign(hash);
         var completed = post(path + "/complete", auth,
-                "{\"signature\":\"" + base64.encodeToString(signer.sign(hash)) + "\"}");
+                "{\"signature\":\"" + base64.encodeToString(signature) + "\"}");
         assertEquals(200, completed.statusCode(), completed.body());
 
         // the page downloads with its browser token
@@ -109,6 +129,18 @@ class SigningFlowTest {
                     BodyHandlers.ofString());
             assertEquals(401, denied.statusCode(), denied.body());
         }
+
+        // nothing sensitive may have reached the logs
+        String log = logs.text();
+        Map.of("document name", DOCUMENT_NAME,
+                        "certificate subject", "Test Signer",
+                        "hash (base64)", base64.encodeToString(hash),
+                        "hash (hex)", HexFormat.of().formatHex(hash),
+                        "signature", base64.encodeToString(signature),
+                        "certificate", base64.encodeToString(signer.certificate),
+                        "API key", KEY,
+                        "browser token", session.get("browserToken").asString())
+                .forEach((label, value) -> assertFalse(log.contains(value), "The log contains the " + label));
     }
 
     @Test
@@ -141,8 +173,9 @@ class SigningFlowTest {
 
     private BodyPublisher multipartBody() throws Exception {
         return BodyPublishers.concat(
-                BodyPublishers.ofString("--XX\r\nContent-Disposition: form-data; name=\"documentName\"\r\n\r\ntest.pdf\r\n"
-                        + "--XX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"test.pdf\"\r\n"
+                BodyPublishers.ofString("--XX\r\nContent-Disposition: form-data; name=\"documentName\"\r\n\r\n"
+                        + DOCUMENT_NAME + "\r\n"
+                        + "--XX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + DOCUMENT_NAME + "\"\r\n"
                         + "Content-Type: application/pdf\r\n\r\n"),
                 BodyPublishers.ofByteArray(TestSigner.blankPdf()),
                 BodyPublishers.ofString("\r\n--XX--\r\n"));

@@ -44,7 +44,7 @@ Items marked **blocker** must be done before any release to real users.
   The origin allowlist drives CORS.
 - [x] **SRV-20** Rate limits and request timeouts.
 - [x] **SRV-21** Upload limits: size, PDF type check, page count, and memory limits for PDF processing.
-- [ ] **SRV-22** Logs never contain document contents, digests, or personal data from certificates.
+- [x] **SRV-22** Logs never contain document contents, digests, or personal data from certificates.
 
 ## Trust and validation
 

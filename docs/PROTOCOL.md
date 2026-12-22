@@ -105,6 +105,7 @@ confirmation dialog (site, document name, short digest), and only after the user
 | `BUSY`                  | Another signing is in progress on this machine          | Wait a moment and try again                                     |
 | `INTERNAL_ERROR`        | An unexpected failure in the agent                      | Show a generic error. Details are in the agent's log            |
 | `HTTPS_REQUIRED`        | 400                                                     | The request did not use HTTPS                                   |
+| `INTERNAL_ERROR`       | 500  | Unexpected server fault                                            |
 
 Codes are fixed text. They never contain input from the caller.
 
