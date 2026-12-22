@@ -17,18 +17,18 @@ Items marked **blocker** must be done before any release to real users.
 ## Crypto core
 
 - [ ] **SRV-6** `PadesSigner.prepare()` and `complete()` work with a software key, and DSS reports the finished PDF as `TOTAL_PASSED`.
-- [ ] **SRV-7** The signing date, certificate and chain are stored at prepare and reused at complete.
+- [x] **SRV-7** The signing date, certificate and chain are stored at prepare and reused at complete.
 - [ ] **SRV-8** (blocker) The signature is verified against the certificate's public key and the DTBS bytes before `signDocument` is called.
 - [ ] **SRV-9** A tampered digest or a signature from another key is rejected, with tests.
-- [ ] **SRV-10** RSA is tested end to end with the real agent and a SoftHSM2 token.
+- [x] **SRV-10** RSA is tested end to end with the real agent and a SoftHSM2 token.
 - [ ] **SRV-11** ECDSA is either proven with a real token (raw versus DER format) or rejected with a clear error.
 - [ ] **SRV-12** Edge-case PDFs are handled: already signed, encrypted, malformed, very large, many pages.
 
 ## Sessions and API
 
 - [x] **SRV-13** The session state machine has a test for every allowed and every refused transition.
-- [ ] **SRV-14** Sessions expire (about 10 minutes) and an expired session cannot be used.
-- [ ] **SRV-15** Each step runs once. A repeated `complete` returns the same result and never signs twice.
+- [x] **SRV-14** Sessions expire (about 10 minutes) and an expired session cannot be used.
+- [x] **SRV-15** Each step runs once. A repeated `complete` returns the same result and never signs twice.
 - [ ] **SRV-16** Error codes match `PROTOCOL.md`, with a test that fails if they drift.
 - [ ] **SRV-17** A scripted run through create, prepare, complete and download works with the real agent.
 
