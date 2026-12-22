@@ -36,7 +36,7 @@ Items marked **blocker** must be done before any release to real users.
 
 - [x] **SRV-18** (blocker) Per-client API keys, stored hashed, with rotation.
 - [x] **SRV-19** (blocker) HTTPS only. Session tokens are short-lived, single-session and bound to the allowed origin. The origin allowlist drives CORS.
-- [ ] **SRV-20** Rate limits and request timeouts.
+- [x] **SRV-20** Rate limits and request timeouts.
 - [x] **SRV-21** Upload limits: size, PDF type check, page count, and memory limits for PDF processing.
 - [ ] **SRV-22** Logs never contain document contents, digests, or personal data from certificates.
 

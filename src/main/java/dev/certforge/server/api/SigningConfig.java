@@ -15,8 +15,18 @@ import dev.certforge.server.signing.PadesSigner;
 class SigningConfig {
 
     @Bean
-    SessionStore sessionStore() {
-        return new SessionStore(new PadesSigner(), Clock.systemUTC());
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    SessionStore sessionStore(Clock clock) {
+        return new SessionStore(new PadesSigner(), clock);
+    }
+
+    @Bean
+    RateLimiter rateLimiter(Clock clock) {
+        return new RateLimiter(clock);
     }
 
     @Bean

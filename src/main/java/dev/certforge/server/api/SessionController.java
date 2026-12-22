@@ -1,10 +1,12 @@
 package dev.certforge.server.api;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
 import dev.certforge.server.signing.PdfInspector;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -36,11 +38,24 @@ class SessionController {
     private final SessionStore store;
     private final ClientRegistry clients;
     private final PdfInspector inspector;
+    private final RateLimiter limiter;
+    private final int clientSessionsPerMinute;
+    private final int sessionAttempts;
 
-    SessionController(SessionStore store, ClientRegistry clients, PdfInspector inspector) {
+    SessionController(
+            SessionStore store,
+            ClientRegistry clients,
+            PdfInspector inspector,
+            RateLimiter limiter,
+            @Value("${certforge.rate-limit.client-sessions-per-minute:60}") int clientSessionsPerMinute,
+            @Value("${certforge.rate-limit.session-attempts:30}") int sessionAttempts
+    ) {
         this.store = store;
         this.clients = clients;
         this.inspector = inspector;
+        this.limiter = limiter;
+        this.clientSessionsPerMinute = clientSessionsPerMinute;
+        this.sessionAttempts = sessionAttempts;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -48,24 +63,31 @@ class SessionController {
     SessionStore.Created create(@RequestHeader(name = "Authorization", required = false) String authorization,
                                 @RequestParam MultipartFile file, @RequestParam String documentName) throws IOException {
         var client = clients.authenticate(authorization);
+        limiter.check("client:" + client.id(), clientSessionsPerMinute, Duration.ofMinutes(1));
         return store.create(client.id(), client.allowedOrigins(), documentName, inspector.read(file));
     }
 
     @PostMapping("/{id}/prepare")
-    PrepareResponse prepare(@PathVariable String id,
-                            @RequestHeader(name = "Authorization", required = false) String authorization,
-                            @RequestHeader(name = "Origin", required = false) String origin,
-                            @RequestBody PrepareRequest request) {
+    PrepareResponse prepare(
+            @PathVariable String id,
+            @RequestHeader(name = "Authorization", required = false) String authorization,
+            @RequestHeader(name = "Origin", required = false) String origin,
+            @RequestBody PrepareRequest request
+    ) {
+        limiter.check("session:" + id, sessionAttempts, Duration.ofMinutes(15));
         Session session = store.get(id, bearer(authorization), origin, true);
         byte[] hash = session.prepare(certificate(request.certificate()), List.of());
         return new PrepareResponse("SHA-256", hash, session.documentName());
     }
 
     @PostMapping("/{id}/complete")
-    CompleteResponse complete(@PathVariable String id,
-                              @RequestHeader(name = "Authorization", required = false) String authorization,
-                              @RequestHeader(name = "Origin", required = false) String origin,
-                              @RequestBody CompleteRequest request) {
+    CompleteResponse complete(
+            @PathVariable String id,
+            @RequestHeader(name = "Authorization", required = false) String authorization,
+            @RequestHeader(name = "Origin", required = false) String origin,
+            @RequestBody CompleteRequest request
+    ) {
+        limiter.check("session:" + id, sessionAttempts, Duration.ofMinutes(15));
         Session session = store.get(id, bearer(authorization), origin, true);
         if (request.signature() == null) {
             throw new SigningException(ErrorCode.BAD_REQUEST);
