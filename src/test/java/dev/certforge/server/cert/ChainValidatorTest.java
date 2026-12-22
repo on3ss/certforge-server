@@ -59,8 +59,12 @@ class ChainValidatorTest {
     }
 
     static ChainValidator validator(List<Issued> anchors, List<Issued> intermediates) {
+        return validator(anchors, intermediates, false);
+    }
+
+    static ChainValidator validator(List<Issued> anchors, List<Issued> intermediates, boolean checkRevocation) {
         return new ChainValidator(anchors.stream().map(Issued::cert).toList(),
-                intermediates.stream().map(Issued::cert).toList(), Clock.systemUTC());
+                intermediates.stream().map(Issued::cert).toList(), Clock.systemUTC(), checkRevocation);
     }
 
     static List<CertificateToken> validate(ChainValidator validator, Issued signer) {
@@ -137,5 +141,16 @@ class ChainValidatorTest {
     void caCertificateCannotSign() throws Exception {
         var root = issue("Root", null, true, KeyUsage.keyCertSign | KeyUsage.digitalSignature, PAST, FUTURE);
         assertRejected(() -> validate(validator(List.of(root), List.of()), root));
+    }
+
+    @Test
+    void revocationIsFailClosed() throws Exception {
+        var root = issue("Root", null, true, KeyUsage.keyCertSign, PAST, FUTURE);
+        var leaf = issue("Leaf", root, false, SIGNING, PAST, FUTURE);   // no OCSP or CRL location
+        var self = issue("Self", null, false, SIGNING, PAST, FUTURE);   // its own anchor: nothing to check
+
+        assertRejected(() -> validate(validator(List.of(root), List.of(), true), leaf));
+        assertDoesNotThrow(() -> validate(validator(List.of(root), List.of(), false), leaf));
+        assertDoesNotThrow(() -> validate(validator(List.of(self), List.of(), true), self));
     }
 }

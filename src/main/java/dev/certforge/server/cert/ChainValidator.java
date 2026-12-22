@@ -4,17 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
-import java.security.cert.CertPathBuilder;
-import java.security.cert.Certificate;
-import java.security.cert.CertificateException;
-import java.security.cert.CertificateFactory;
-import java.security.cert.CertStore;
-import java.security.cert.CollectionCertStoreParameters;
-import java.security.cert.PKIXBuilderParameters;
-import java.security.cert.PKIXCertPathBuilderResult;
-import java.security.cert.TrustAnchor;
-import java.security.cert.X509CertSelector;
-import java.security.cert.X509Certificate;
+import java.security.cert.*;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -37,12 +27,14 @@ public class ChainValidator {
     private final Set<TrustAnchor> anchors;
     private final List<X509Certificate> intermediates;
     private final Clock clock;
+    private final boolean checkRevocation;
 
     public ChainValidator(Collection<X509Certificate> anchors, Collection<X509Certificate> intermediates,
-                          Clock clock) {
+                          Clock clock, boolean checkRevocation) {
         this.anchors = anchors.stream().map(c -> new TrustAnchor(c, null)).collect(Collectors.toUnmodifiableSet());
         this.intermediates = List.copyOf(intermediates);
         this.clock = clock;
+        this.checkRevocation = checkRevocation;
     }
 
     public static ChainValidator fromFiles(TrustProperties properties, Clock clock) {
@@ -51,7 +43,16 @@ public class ChainValidator {
         if (anchors.isEmpty()) {
             log.warn("No trust anchors configured (certforge.trust.anchors): every certificate will be rejected");
         }
-        return new ChainValidator(anchors, intermediates, clock);
+        if (!properties.revocationChecked()) {
+            log.warn("Revocation checking is OFF (certforge.trust.check-revocation=false). Development only.");
+        } else {
+            setIfAbsent("com.sun.security.ocsp.timeout", "5000");
+            setIfAbsent("com.sun.security.ocsp.readtimeout", "5000");
+            setIfAbsent("com.sun.security.crl.timeout", "5000");
+            setIfAbsent("com.sun.security.crl.readtimeout", "5000");
+            setIfAbsent("com.sun.security.enableCRLDP", "true");
+        }
+        return new ChainValidator(anchors, intermediates, clock, properties.revocationChecked());
     }
 
     /**
@@ -79,6 +80,11 @@ public class ChainValidator {
             selector.setCertificate(cert);
             var parameters = new PKIXBuilderParameters(anchors, selector);
             parameters.setRevocationEnabled(false);       // SRV-25
+            var builder = CertPathBuilder.getInstance("PKIX");
+            if (checkRevocation) {
+                // default options: OCSP first, CRL as fallback, and no answer means failure
+                parameters.addCertPathChecker((PKIXCertPathChecker) builder.getRevocationChecker());
+            }
             parameters.setDate(now);
             var pool = new ArrayList<Certificate>(intermediates);
             pool.add(cert);
@@ -123,5 +129,11 @@ public class ChainValidator {
             throw new IllegalStateException(e);
         }
         return result;
+    }
+
+    private static void setIfAbsent(String key, String value) {
+        if (System.getProperty(key) == null) {
+            System.setProperty(key, value);
+        }
     }
 }
