@@ -45,7 +45,9 @@
             const form = new FormData();
             form.append("file", file);
             form.append("documentName", file.name);
-            const session = await (await server("", {method: "POST", body: form})).json();
+            const created = await fetch("/demo/sessions", {method: "POST", body: form});
+            if (!created.ok) throw new Error((await created.json()).error);
+            const session = await created.json();
             const auth = {Authorization: "Bearer " + session.browserToken};
             const post = (step, body) => server(`/${session.sessionId}/${step}`, {
                 method: "POST",

@@ -1,0 +1,28 @@
+package dev.certforge.server.api;
+
+import java.io.IOException;
+
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import dev.certforge.server.session.SessionStore;
+
+@Profile("demo")
+@RestController
+class DemoController {
+
+    private final SessionStore store;
+
+    DemoController(SessionStore store) {
+        this.store = store;
+    }
+
+    @PostMapping(path = "/demo/sessions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    SessionStore.Created create(@RequestParam MultipartFile file, @RequestParam String documentName)
+            throws IOException {
+        return store.create("demo", documentName, SessionController.readPdf(file));
+    }
+}

@@ -21,7 +21,7 @@ public class SessionStore {
     public record Created(String sessionId, String browserToken, Instant expiresAt) {
     }
 
-    private record Entry(Session session, byte[] tokenHash, Instant removeAt) {
+    private record Entry(String clientId, Session session, byte[] tokenHash, Instant removeAt) {
     }
 
     private final Map<String, Entry> entries = new ConcurrentHashMap<>();
@@ -34,7 +34,7 @@ public class SessionStore {
         this.clock = clock;
     }
 
-    public Created create(String documentName, byte[] pdf) {
+    public Created create(String clientId, String documentName, byte[] pdf) {
         purge();
         var session = new Session(signer, clock, documentName, pdf);
         byte[] secret = new byte[32];
@@ -42,7 +42,7 @@ public class SessionStore {
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
         String id = UUID.randomUUID().toString();
         Instant expiresAt = clock.instant().plus(Duration.ofMinutes(10));
-        entries.put(id, new Entry(session, hash(token), expiresAt.plus(Duration.ofHours(1))));
+        entries.put(id, new Entry(clientId, session, hash(token), expiresAt.plus(Duration.ofHours(1))));
         return new Created(id, token, expiresAt);
     }
 
