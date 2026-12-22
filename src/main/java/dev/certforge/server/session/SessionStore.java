@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,7 +22,8 @@ public class SessionStore {
     public record Created(String sessionId, String browserToken, Instant expiresAt) {
     }
 
-    private record Entry(String clientId, Session session, byte[] tokenHash, Instant removeAt) {
+    private record Entry(String clientId, List<String> origins, Session session,
+                         byte[] tokenHash, Instant removeAt) {
     }
 
     private final Map<String, Entry> entries = new ConcurrentHashMap<>();
@@ -34,7 +36,7 @@ public class SessionStore {
         this.clock = clock;
     }
 
-    public Created create(String clientId, String documentName, byte[] pdf) {
+    public Created create(String clientId, List<String> allowedOrigins, String documentName, byte[] pdf) {
         purge();
         var session = new Session(signer, clock, documentName, pdf);
         byte[] secret = new byte[32];
@@ -42,20 +44,43 @@ public class SessionStore {
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
         String id = UUID.randomUUID().toString();
         Instant expiresAt = clock.instant().plus(Duration.ofMinutes(10));
-        entries.put(id, new Entry(clientId, session, hash(token), expiresAt.plus(Duration.ofHours(1))));
+        entries.put(id, new Entry(clientId, List.copyOf(allowedOrigins), session, hash(token),
+                expiresAt.plus(Duration.ofHours(1))));
         return new Created(id, token, expiresAt);
     }
 
-    public Session get(String sessionId, String browserToken) {
+    /**
+     * Browser access: token plus origin. The origin may only be missing where originRequired is false.
+     */
+    public Session get(String sessionId, String browserToken, String origin, boolean originRequired) {
+        Entry entry = find(sessionId);
+        if (browserToken == null || !MessageDigest.isEqual(entry.tokenHash(), hash(browserToken))) {
+            throw new SigningException(ErrorCode.UNAUTHORIZED);
+        }
+        if (origin == null ? originRequired : !entry.origins().contains(origin)) {
+            throw new SigningException(ErrorCode.ORIGIN_NOT_ALLOWED);
+        }
+        return entry.session();
+    }
+
+    /**
+     * Backend access: the session must belong to the authenticated client.
+     */
+    public Session getForClient(String sessionId, String clientId) {
+        Entry entry = find(sessionId);
+        if (!entry.clientId().equals(clientId)) {
+            throw new SigningException(ErrorCode.SESSION_NOT_FOUND);
+        }
+        return entry.session();
+    }
+
+    private Entry find(String sessionId) {
         purge();
         Entry entry = entries.get(sessionId);
         if (entry == null) {
             throw new SigningException(ErrorCode.SESSION_NOT_FOUND);
         }
-        if (browserToken == null || !MessageDigest.isEqual(entry.tokenHash(), hash(browserToken))) {
-            throw new SigningException(ErrorCode.UNAUTHORIZED);
-        }
-        return entry.session();
+        return entry;
     }
 
     private void purge() {

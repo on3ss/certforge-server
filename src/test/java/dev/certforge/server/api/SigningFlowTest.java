@@ -17,21 +17,21 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-
 import dev.certforge.server.TestSigner;
 import dev.certforge.server.auth.ApiKeys;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "certforge.require-https=false")
 class SigningFlowTest {
 
     static final String KEY = "test.secret-value";
+    static final String ORIGIN = "http://localhost:8080";
 
     @DynamicPropertySource
     static void clients(DynamicPropertyRegistry registry) {
         registry.add("certforge.clients[0].id", () -> "test");
         registry.add("certforge.clients[0].key-hashes[0]", () -> ApiKeys.hash(KEY));
-        registry.add("certforge.clients[0].allowed-origins[0]", () -> "http://localhost:8080");
+        registry.add("certforge.clients[0].allowed-origins[0]", () -> ORIGIN);
     }
 
     @LocalServerPort
@@ -51,9 +51,21 @@ class SigningFlowTest {
         var session = json.readTree(created.body());
         String path = "/" + session.get("sessionId").asString();
         String auth = "Bearer " + session.get("browserToken").asString();
+        String certificateJson = "{\"certificate\":\"" + base64.encodeToString(signer.certificate) + "\"}";
 
-        var prepared = post(path + "/prepare", auth,
-                "{\"certificate\":\"" + base64.encodeToString(signer.certificate) + "\"}");
+        // a wrong or missing Origin is refused before anything happens
+        for (String origin : new String[]{"https://evil.example", null}) {
+            var builder = request(path + "/prepare").header("Authorization", auth)
+                    .header("Content-Type", "application/json");
+            if (origin != null) {
+                builder.header("Origin", origin);
+            }
+            var refused = client.send(builder.POST(BodyPublishers.ofString(certificateJson)).build(),
+                    BodyHandlers.ofString());
+            assertEquals(403, refused.statusCode(), refused.body());
+        }
+
+        var prepared = post(path + "/prepare", auth, certificateJson);
         assertEquals(200, prepared.statusCode(), prepared.body());
         byte[] hash = Base64.getDecoder().decode(json.readTree(prepared.body()).get("hash").asString());
 
@@ -61,10 +73,16 @@ class SigningFlowTest {
                 "{\"signature\":\"" + base64.encodeToString(signer.sign(hash)) + "\"}");
         assertEquals(200, completed.statusCode(), completed.body());
 
+        // the page downloads with its browser token
         var document = client.send(request(path + "/document").header("Authorization", auth).build(),
                 BodyHandlers.ofByteArray());
         assertEquals(200, document.statusCode());
         assertEquals("%PDF-", new String(document.body(), 0, 5));
+
+        // the customer's backend downloads with its API key
+        var viaKey = client.send(request(path + "/document").header("Authorization", "Bearer " + KEY).build(),
+                BodyHandlers.ofByteArray());
+        assertEquals(200, viaKey.statusCode());
 
         for (String wrong : List.of("Bearer nope", "")) {
             var denied = client.send(request(path + "/document").header("Authorization", wrong).build(),
@@ -75,9 +93,21 @@ class SigningFlowTest {
 
     @Test
     void creatingSessionsNeedsAValidApiKey() throws Exception {
-        for (String header : new String[] { null, "Bearer test.wrong", "Bearer " + KEY + "x" }) {
+        for (String header : new String[]{null, "Bearer test.wrong", "Bearer " + KEY + "x"}) {
             var denied = createSession(header);
             assertEquals(401, denied.statusCode(), denied.body());
+        }
+    }
+
+    @Test
+    void corsFollowsTheAllowlist() throws Exception {
+        for (var origin : new String[][]{{ORIGIN, "200"}, {"https://evil.example", "403"}}) {
+            var preflight = client.send(request("/x/prepare")
+                    .header("Origin", origin[0])
+                    .header("Access-Control-Request-Method", "POST")
+                    .header("Access-Control-Request-Headers", "authorization,content-type")
+                    .method("OPTIONS", BodyPublishers.noBody()).build(), BodyHandlers.ofString());
+            assertEquals(Integer.parseInt(origin[1]), preflight.statusCode());
         }
     }
 
@@ -105,6 +135,7 @@ class SigningFlowTest {
     private HttpResponse<String> post(String path, String auth, String body) throws Exception {
         return client.send(request(path)
                 .header("Authorization", auth)
+                .header("Origin", ORIGIN)
                 .header("Content-Type", "application/json")
                 .POST(BodyPublishers.ofString(body)).build(), BodyHandlers.ofString());
     }

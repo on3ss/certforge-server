@@ -4,11 +4,11 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 
-import dev.certforge.server.auth.ClientRegistry;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import dev.certforge.server.auth.ClientRegistry;
 import dev.certforge.server.session.Session;
 import dev.certforge.server.session.SessionStore;
 import dev.certforge.server.signing.ErrorCode;
@@ -33,7 +33,6 @@ class SessionController {
     }
 
     private final SessionStore store;
-
     private final ClientRegistry clients;
 
     SessionController(SessionStore store, ClientRegistry clients) {
@@ -46,7 +45,42 @@ class SessionController {
     SessionStore.Created create(@RequestHeader(name = "Authorization", required = false) String authorization,
                                 @RequestParam MultipartFile file, @RequestParam String documentName) throws IOException {
         var client = clients.authenticate(authorization);
-        return store.create(client.id(), documentName, readPdf(file));
+        return store.create(client.id(), client.allowedOrigins(), documentName, readPdf(file));
+    }
+
+    @PostMapping("/{id}/prepare")
+    PrepareResponse prepare(@PathVariable String id,
+                            @RequestHeader(name = "Authorization", required = false) String authorization,
+                            @RequestHeader(name = "Origin", required = false) String origin,
+                            @RequestBody PrepareRequest request) {
+        Session session = store.get(id, bearer(authorization), origin, true);
+        byte[] hash = session.prepare(certificate(request.certificate()), List.of());
+        return new PrepareResponse("SHA-256", hash, session.documentName());
+    }
+
+    @PostMapping("/{id}/complete")
+    CompleteResponse complete(@PathVariable String id,
+                              @RequestHeader(name = "Authorization", required = false) String authorization,
+                              @RequestHeader(name = "Origin", required = false) String origin,
+                              @RequestBody CompleteRequest request) {
+        Session session = store.get(id, bearer(authorization), origin, true);
+        if (request.signature() == null) {
+            throw new SigningException(ErrorCode.BAD_REQUEST);
+        }
+        session.complete(request.signature());
+        return new CompleteResponse("SIGNED");
+    }
+
+    @GetMapping(path = "/{id}/document", produces = MediaType.APPLICATION_PDF_VALUE)
+    byte[] document(@PathVariable String id,
+                    @RequestHeader(name = "Authorization", required = false) String authorization,
+                    @RequestHeader(name = "Origin", required = false) String origin) {
+        String credential = bearer(authorization);
+        if (credential != null && credential.contains(".")) {      // API keys contain a dot, browser tokens never do
+            var client = clients.authenticate(authorization);
+            return store.getForClient(id, client.id()).signedDocument();
+        }
+        return store.get(id, credential, origin, false).signedDocument();
     }
 
     static byte[] readPdf(MultipartFile file) throws IOException {
@@ -57,37 +91,9 @@ class SessionController {
         return pdf;
     }
 
-    @PostMapping("/{id}/prepare")
-    PrepareResponse prepare(@PathVariable String id,
-                            @RequestHeader(name = "Authorization", required = false) String authorization,
-                            @RequestBody PrepareRequest request) {
-        Session session = session(id, authorization);
-        byte[] hash = session.prepare(certificate(request.certificate()), List.of());
-        return new PrepareResponse("SHA-256", hash, session.documentName());
-    }
-
-    @PostMapping("/{id}/complete")
-    CompleteResponse complete(@PathVariable String id,
-                              @RequestHeader(name = "Authorization", required = false) String authorization,
-                              @RequestBody CompleteRequest request) {
-        Session session = session(id, authorization);
-        if (request.signature() == null) {
-            throw new SigningException(ErrorCode.BAD_REQUEST);
-        }
-        session.complete(request.signature());
-        return new CompleteResponse("SIGNED");
-    }
-
-    @GetMapping(path = "/{id}/document", produces = MediaType.APPLICATION_PDF_VALUE)
-    byte[] document(@PathVariable String id,
-                    @RequestHeader(name = "Authorization", required = false) String authorization) {
-        return session(id, authorization).signedDocument();
-    }
-
-    private Session session(String id, String authorization) {
-        String token = authorization != null && authorization.startsWith("Bearer ")
-                ? authorization.substring(7) : null;
-        return store.get(id, token);
+    private static String bearer(String authorization) {
+        return authorization != null && authorization.startsWith("Bearer ")
+                ? authorization.substring(7).trim() : null;
     }
 
     private static CertificateToken certificate(byte[] der) {

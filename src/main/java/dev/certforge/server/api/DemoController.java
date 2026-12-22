@@ -1,6 +1,7 @@
 package dev.certforge.server.api;
 
 import java.io.IOException;
+import java.util.List;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -23,6 +24,6 @@ class DemoController {
     @ResponseStatus(HttpStatus.CREATED)
     SessionStore.Created create(@RequestParam MultipartFile file, @RequestParam String documentName)
             throws IOException {
-        return store.create("demo", documentName, SessionController.readPdf(file));
+        return store.create("demo", List.of("http://localhost:8080"), documentName, SessionController.readPdf(file));
     }
 }

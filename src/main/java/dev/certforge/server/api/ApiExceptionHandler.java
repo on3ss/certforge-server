@@ -26,7 +26,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     static HttpStatus statusFor(ErrorCode code) {
         return switch (code) {
-            case BAD_REQUEST -> HttpStatus.BAD_REQUEST;
+            case BAD_REQUEST, HTTPS_REQUIRED -> HttpStatus.BAD_REQUEST;
             case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
             case ORIGIN_NOT_ALLOWED -> HttpStatus.FORBIDDEN;
             case SESSION_NOT_FOUND -> HttpStatus.NOT_FOUND;
