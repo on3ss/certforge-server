@@ -16,6 +16,7 @@ import eu.europa.esig.dss.pades.PAdESSignatureParameters;
 import eu.europa.esig.dss.pades.signature.PAdESService;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
+import eu.europa.esig.dss.validation.SignedDocumentValidator;
 
 public class PadesSigner {
 
@@ -51,9 +52,12 @@ public class PadesSigner {
         }
 
         DSSDocument signed = service.signDocument(document, parameters, value);
+        byte[] result;
         try (var in = signed.openStream()) {
-            return in.readAllBytes();
+            result = in.readAllBytes();
         }
+        verifyFinished(result);
+        return result;
     }
 
     private PAdESSignatureParameters parameters(CertificateToken certificate,
@@ -65,5 +69,26 @@ public class PadesSigner {
         p.setCertificateChain(chain);
         p.bLevel().setSigningDate(signingDate);
         return p;
+    }
+
+    /**
+     * Offline integrity check of the finished PDF: no trust or revocation lookups, no network.
+     */
+    public void verifyFinished(byte[] signedPdf) {
+        try {
+            var validator = SignedDocumentValidator.fromDocument(new InMemoryDocument(signedPdf));
+            validator.setCertificateVerifier(new CommonCertificateVerifier());
+            var signatures = validator.validateDocument().getDiagnosticData().getSignatures();
+            if (signatures.size() == 1) {
+                var signature = signatures.getFirst();
+                if (signature.isSignatureIntact() && signature.isSignatureValid()
+                        && signature.isSigningCertificateIdentified()) {
+                    return;
+                }
+            }
+        } catch (RuntimeException e) {
+            // fall through: anything unreadable counts as failed
+        }
+        throw new IllegalStateException("The finished PDF failed validation");
     }
 }

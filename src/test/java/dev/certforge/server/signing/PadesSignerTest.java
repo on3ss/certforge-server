@@ -25,7 +25,6 @@ import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
 import eu.europa.esig.dss.enumerations.Indication;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.x509.CertificateToken;
@@ -116,5 +115,16 @@ class PadesSignerTest {
 
         var error = assertThrows(SigningException.class, () -> signer.complete(pdf, prepared, signature));
         assertEquals(ErrorCode.SIGNATURE_INVALID, error.code());
+    }
+
+    @Test
+    void tamperedFinishedPdfFailsVerification() throws Exception {
+        var prepared = prepare();
+        byte[] signed = signer.complete(pdf, prepared, agentSign(prepared.digest(), keys.getPrivate()));
+        signer.verifyFinished(signed);          // the genuine one passes
+
+        byte[] tampered = signed.clone();
+        tampered[20] ^= 1;                      // inside the signed byte range
+        assertThrows(IllegalStateException.class, () -> signer.verifyFinished(tampered));
     }
 }
