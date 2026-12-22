@@ -14,7 +14,7 @@ Items marked **blocker** must be done before any release to real users.
   traces.
 - [x] **SRV-3** (blocker) No keys, certificates with private keys, or credentials in git. `.gitignore` blocks `*.p12`,
   `*.pfx`, `*.jks`, `*.pem`, `*.key`, `.env` and local property files.
-- [ ] **SRV-4** Dependency vulnerability scanning in CI, with pinned versions and an SBOM.
+- [x] **SRV-4** Dependency vulnerability scanning in CI, with pinned versions and an SBOM.
 - [x] **SRV-5** The DSS version equals the agent's.
 
 ## Crypto core
