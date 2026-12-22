@@ -1,6 +1,7 @@
 package dev.certforge.server.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -26,12 +27,26 @@ class SigningFlowTest {
 
     static final String KEY = "test.secret-value";
     static final String ORIGIN = "http://localhost:8080";
+    static final TestSigner SIGNER;
+    static final java.nio.file.Path ANCHOR;
+
+    static {
+        try {
+            SIGNER = new TestSigner();
+            ANCHOR = java.nio.file.Files.createTempFile("anchor", ".cer");
+            java.nio.file.Files.write(ANCHOR, SIGNER.certificate);
+            ANCHOR.toFile().deleteOnExit();
+        } catch (Exception e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
 
     @DynamicPropertySource
     static void clients(DynamicPropertyRegistry registry) {
         registry.add("certforge.clients[0].id", () -> "test");
         registry.add("certforge.clients[0].key-hashes[0]", () -> ApiKeys.hash(KEY));
         registry.add("certforge.clients[0].allowed-origins[0]", () -> ORIGIN);
+        registry.add("certforge.trust.anchors[0]", ANCHOR::toString);
     }
 
     @LocalServerPort
@@ -42,7 +57,7 @@ class SigningFlowTest {
 
     @Test
     void createPrepareCompleteDownload() throws Exception {
-        var signer = new TestSigner();
+        var signer = SIGNER;
         var base64 = Base64.getEncoder();
 
         var created = createSession("Bearer " + KEY);
@@ -64,6 +79,11 @@ class SigningFlowTest {
                     BodyHandlers.ofString());
             assertEquals(403, refused.statusCode(), refused.body());
         }
+
+        var untrusted = post(path + "/prepare", auth,
+                "{\"certificate\":\"" + base64.encodeToString(new TestSigner().certificate) + "\"}");
+        assertEquals(422, untrusted.statusCode(), untrusted.body());
+        assertTrue(untrusted.body().contains("CERTIFICATE_REJECTED"), untrusted.body());
 
         var prepared = post(path + "/prepare", auth, certificateJson);
         assertEquals(200, prepared.statusCode(), prepared.body());

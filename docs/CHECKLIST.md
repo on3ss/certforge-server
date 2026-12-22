@@ -42,8 +42,8 @@ Items marked **blocker** must be done before any release to real users.
 
 ## Trust and validation
 
-- [ ] **SRV-23** (blocker) The certificate chain is built and verified against configured trust anchors.
-- [ ] **SRV-24** Key-usage and certificate-policy checks (for example digital signature or non-repudiation).
+- [x] **SRV-23** (blocker) The certificate chain is built and verified against configured trust anchors.
+- [x] **SRV-24** Key-usage and certificate-policy checks (for example digital signature or non-repudiation).
 - [ ] **SRV-25** Revocation (OCSP or CRL) is checked at prepare time, with a defined behaviour when the responder is unreachable.
 - [ ] **SRV-26** The finished PDF is validated before it is delivered.
 - [ ] **SRV-27** Time handling is defined: the server's clock source, and tolerance for clock drift.

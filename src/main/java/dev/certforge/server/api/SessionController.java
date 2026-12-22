@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
+import dev.certforge.server.cert.ChainValidator;
 import dev.certforge.server.signing.PdfInspector;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -39,6 +40,7 @@ class SessionController {
     private final ClientRegistry clients;
     private final PdfInspector inspector;
     private final RateLimiter limiter;
+    private final ChainValidator chainValidator;
     private final int clientSessionsPerMinute;
     private final int sessionAttempts;
 
@@ -47,6 +49,7 @@ class SessionController {
             ClientRegistry clients,
             PdfInspector inspector,
             RateLimiter limiter,
+            ChainValidator chainValidator,
             @Value("${certforge.rate-limit.client-sessions-per-minute:60}") int clientSessionsPerMinute,
             @Value("${certforge.rate-limit.session-attempts:30}") int sessionAttempts
     ) {
@@ -54,6 +57,7 @@ class SessionController {
         this.clients = clients;
         this.inspector = inspector;
         this.limiter = limiter;
+        this.chainValidator = chainValidator;
         this.clientSessionsPerMinute = clientSessionsPerMinute;
         this.sessionAttempts = sessionAttempts;
     }
@@ -76,7 +80,9 @@ class SessionController {
     ) {
         limiter.check("session:" + id, sessionAttempts, Duration.ofMinutes(15));
         Session session = store.get(id, bearer(authorization), origin, true);
-        byte[] hash = session.prepare(certificate(request.certificate()), List.of());
+        var certificate = certificate(request.certificate());
+        var chain = chainValidator.validate(certificate);
+        byte[] hash = session.prepare(certificate, chain);
         return new PrepareResponse("SHA-256", hash, session.documentName());
     }
 
